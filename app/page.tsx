@@ -1,69 +1,140 @@
-import Image from "next/image";
+'use client';
+
+import { useState, useRef } from 'react';
+import Image from 'next/image';
 
 export default function Home() {
+  const [appMode, setAppMode] = useState<'ai' | 'edit'>('ai');
+  const [stage, setStage] = useState<'drop' | 'working' | 'result'>('drop');
+  const [errorMsg, setErrorMsg] = useState('');
+  
+  const [beforeImg, setBeforeImg] = useState<string | null>(null);
+  const [afterImg, setAfterImg] = useState<string | null>(null);
+  const [progress, setProgress] = useState(0);
+  
+  const [bgColor, setBgColor] = useState('transparent');
+  const [size, setSize] = useState('original');
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setErrorMsg('');
+    const originalUrl = URL.createObjectURL(file);
+    setBeforeImg(originalUrl);
+
+    if (appMode === 'edit') {
+      setAfterImg(originalUrl);
+      setStage('result');
+      return;
+    }
+
+    setStage('working');
+    setProgress(10); // Simulasi loading
+
+    try {
+      const formData = new FormData();
+      formData.append('image_file', file);
+
+      // Panggil route Next.js kita, BUKAN API Clipdrop secara langsung
+      const res = await fetch('/api/remove-bg', {
+        method: 'POST',
+        body: formData,
+      });
+
+      if (!res.ok) {
+        const errorData = await res.json();
+        throw new Error(errorData.error || 'Terjadi kesalahan pada server');
+      }
+
+      setProgress(95);
+      const blob = await res.blob();
+      const resultUrl = URL.createObjectURL(blob);
+      setAfterImg(resultUrl);
+      setProgress(100);
+      setStage('result');
+      
+    } catch (err: any) {
+      setStage('drop');
+      setErrorMsg(err.message);
+    }
+  };
+
+  const handleDownload = () => {
+    // Logika penggabungan Canvas untuk warna & crop diletakkan di sini
+    // (Sama seperti fungsi processPasFoto pada kode Vanilla JS Anda)
+    alert("Tombol unduh ditekan! Anda dapat memindahkan fungsi Canvas ke sini.");
+  };
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
+    <main className="wrap">
+      <header>
+        <h1>Upload fotonya. <span>Edit</span> sesukanya.</h1>
+      </header>
+
+      <div className="stage">
+        {/* TAB MODE */}
+        {stage === 'drop' && (
+          <div className="mode-tabs">
+            <button 
+              className={`mode-tab ${appMode === 'ai' ? 'active' : ''}`}
+              onClick={() => setAppMode('ai')}
+            >✂️ Hapus Latar (AI)</button>
+            <button 
+              className={`mode-tab ${appMode === 'edit' ? 'active' : ''}`}
+              onClick={() => setAppMode('edit')}
+            >🎨 Edit Pas Foto Saja</button>
+          </div>
+        )}
+
+        {/* STAGE: DROPZONE */}
+        {stage === 'drop' && (
+          <div className="dropzone" onClick={() => fileInputRef.current?.click()}>
+            <p>{appMode === 'ai' ? 'Jatuhkan foto di sini' : 'Jatuhkan foto transparan Anda'}</p>
+            <input 
+              type="file" 
+              ref={fileInputRef} 
+              onChange={handleFileUpload} 
+              accept="image/png, image/jpeg, image/webp" 
+              hidden 
             />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
-    </div>
+          </div>
+        )}
+
+        {/* STAGE: WORKING */}
+        {stage === 'working' && (
+          <div className="working active">
+            <p>Memproses gambar...</p>
+            <div className="progress-track">
+              <div className="progress-fill" style={{ width: `${progress}%` }}></div>
+            </div>
+          </div>
+        )}
+
+        {/* STAGE: RESULT */}
+        {stage === 'result' && beforeImg && afterImg && (
+          <div className="result active">
+            <div className="compare">
+              {/* Hasil Tanpa Latar (Atau Pas Foto) */}
+              <img src={afterImg} style={{ backgroundColor: bgColor }} alt="Hasil" />
+            </div>
+            
+            <div className="edit-tools">
+                <button onClick={() => setBgColor('transparent')}>Transparan</button>
+                <button onClick={() => setBgColor('#db1514')}>Merah</button>
+                <button onClick={() => setBgColor('#0b4ea2')}>Biru</button>
+            </div>
+
+            <div className="actions">
+              <button onClick={() => setStage('drop')}>Foto Baru</button>
+              <button onClick={handleDownload}>Unduh Foto</button>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {errorMsg && <div className="error-box active">{errorMsg}</div>}
+    </main>
   );
 }
